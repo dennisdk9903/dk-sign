@@ -67,20 +67,20 @@ h3{font-size:16px;margin:0}
     </section>
     <form id="gate">
       <section>
-        <label class="field" style="margin-top:0"><span>請輸入員工編號，看您填寫的內容</span><input type="text" id="emp" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="例如 A123"></label>
-        <button type="submit" class="go" id="openit">看填寫內容</button>
+        <label class="field" style="margin-top:0"><span>請輸入員工編號，看您的自評內容</span><input type="text" id="emp" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="例如 A123"></label>
+        <button type="submit" class="go" id="openit">看自評內容</button>
         <p class="msg" id="gatemsg" role="alert"></p>
       </section>
     </form>
     <div id="after" hidden>
     <section>
-      <h2 id="filledhead" tabindex="-1">您填寫的內容</h2>
+      <h2 id="filledhead" tabindex="-1">您的自評內容</h2>
       <div id="filled"></div>
     </section>
     <section>
       <h2>簽名前請確認</h2>
       <label class="agree"><input type="checkbox" id="agree"><span id="statement"></span></label>
-      <p class="note" style="margin-top:14px">這一頁只有您自己填的內容，不會顯示主管的評分與評語。內容不對、還沒面談，或對考核有疑問，請先不要簽，直接找主管談。</p>
+      <p class="note" style="margin-top:14px">這一頁只有您自己送出的自評，不會顯示主管的評分與評語。內容不對、還沒面談，或對考核有疑問，請先不要簽，直接找主管談。</p>
       <div class="padhead"><span id="padlabel">手寫簽名</span><button type="button" class="ghost" id="clear">重寫</button></div>
       <div class="pad"><p id="hint">請用手指在這裡簽全名</p><canvas id="pad" role="img" aria-labelledby="padlabel"></canvas></div>
       <button type="button" class="go" id="go">送出簽名</button>
@@ -180,7 +180,7 @@ function showFilled(c) {
     box.append(d);
   }
   if (c.total) { const d = el("div", "item"); d.append(line("自評小計", "100", c.total)); box.append(d); }
-  for (const [h, t] of [["自評：未來半年的目標與工作計畫", c.plan], ["對公司的建議", c.suggest]]) {
+  for (const [h, t] of [["未來半年的目標", c.goals], ["未來半年的工作計畫", c.plan], ["對公司的建議", c.suggest]]) {
     const d = el("div", "item"); d.append(el("h3", "", h), el("p", "txt", t || "（未填）")); box.append(d);
   }
 }
@@ -197,7 +197,7 @@ $("gate").onsubmit = async e => {
   } catch (x) {
     msg.textContent = (x instanceof TypeError || x instanceof SyntaxError) ? "讀不到資料，請檢查網路後再按一次。" : x.message;
   }
-  b.disabled = false; b.textContent = "看填寫內容";
+  b.disabled = false; b.textContent = "看自評內容";
 };
 
 $("go").onclick = async () => {
@@ -225,7 +225,7 @@ $("go").onclick = async () => {
     person = d;
     $("title").textContent = d.period + "考核面談確認簽名";
     if (d.signedAt) return done(d.name, d.signedAt);
-    if (!d.ready) return fail(d.name + " 您好，您的填寫內容還沒放上來，請等主管通知後再打開。", "還沒開放簽名");
+    if (!d.ready) return fail(d.name + " 您好，考核系統裡找不到您已送出的自評，請先跟主管確認。", "還不能簽名");
     $("name").textContent = d.name; $("dept").textContent = d.dept; $("job").textContent = d.job;
     show("form");
   } catch (e) { fail("讀不到資料，請檢查網路後重新整理。"); }
