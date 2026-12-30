@@ -36,6 +36,12 @@ button{font:inherit;border-radius:6px;cursor:pointer}
 .go:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid #2b6cb0;outline-offset:2px}
 .msg{margin:12px 0 0;color:var(--err);font-weight:600}.msg:empty{display:none}
+.item{border-top:1px solid var(--line);padding:12px 0}
+.item:first-child{border-top:0;padding-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.row b{white-space:nowrap}.row small{font-weight:400;color:var(--muted);font-size:14px}
+.txt{margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+h3{font-size:16px;margin:0}
 .done h2{color:var(--ok)}
 .done img{display:block;max-width:240px;max-height:120px;margin:12px 0;border-bottom:1px solid var(--line)}
 [hidden]{display:none!important}
@@ -49,7 +55,7 @@ button{font:inherit;border-radius:6px;cursor:pointer}
   </header>
 
   <section id="loading"><p class="note">讀取中…</p></section>
-  <section id="fail" hidden><h2>打不開這份簽名</h2><p class="note" id="failmsg"></p></section>
+  <section id="fail" hidden><h2 id="failhead">打不開這份簽名</h2><p class="note" id="failmsg"></p></section>
 
   <div id="form" hidden>
     <section>
@@ -59,16 +65,28 @@ button{font:inherit;border-radius:6px;cursor:pointer}
         <dt>職稱</dt><dd id="job"></dd>
       </dl>
     </section>
+    <form id="gate">
+      <section>
+        <label class="field" style="margin-top:0"><span>請輸入員工編號，看您填寫的內容</span><input type="text" id="emp" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="例如 A123"></label>
+        <button type="submit" class="go" id="openit">看填寫內容</button>
+        <p class="msg" id="gatemsg" role="alert"></p>
+      </section>
+    </form>
+    <div id="after" hidden>
+    <section>
+      <h2 id="filledhead" tabindex="-1">您填寫的內容</h2>
+      <div id="filled"></div>
+    </section>
     <section>
       <h2>簽名前請確認</h2>
       <label class="agree"><input type="checkbox" id="agree"><span id="statement"></span></label>
-      <p class="note" style="margin-top:14px">這一頁不會顯示主管的評分與評語。還沒面談，或對考核有疑問，請先不要簽，直接找主管談。</p>
-      <label class="field"><span>員工編號</span><input type="text" id="emp" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="例如 A123"></label>
+      <p class="note" style="margin-top:14px">這一頁只有您自己填的內容，不會顯示主管的評分與評語。內容不對、還沒面談，或對考核有疑問，請先不要簽，直接找主管談。</p>
       <div class="padhead"><span id="padlabel">手寫簽名</span><button type="button" class="ghost" id="clear">重寫</button></div>
       <div class="pad"><p id="hint">請用手指在這裡簽全名</p><canvas id="pad" role="img" aria-labelledby="padlabel"></canvas></div>
       <button type="button" class="go" id="go">送出簽名</button>
       <p class="msg" id="msg" role="alert"></p>
     </section>
+    </div>
   </div>
 
   <section id="done" class="done" hidden>
@@ -83,14 +101,14 @@ button{font:inherit;border-radius:6px;cursor:pointer}
 const $ = id => document.getElementById(id);
 const URL_ = (window.SIGN_CONFIG || {}).scriptUrl;
 const token = new URLSearchParams(location.hash.slice(1)).get("t") || "";
-let person = null, strokes = [], cur = null;
+let person = null, ver = "", strokes = [], cur = null;
 
 async function api(body) {
   const r = await fetch(URL_, { method: "POST", body: JSON.stringify(body) });
   return r.json();
 }
 function show(id) { ["loading", "fail", "form", "done"].forEach(x => $(x).hidden = x !== id); }
-function fail(t) { $("failmsg").textContent = t; show("fail"); }
+function fail(t, head) { if (head) $("failhead").textContent = head; $("failmsg").textContent = t; show("fail"); }
 function done(name, at, img) {
   $("donename").textContent = name; $("donetime").textContent = at;
   if (img) { $("doneimg").src = img; $("doneimg").hidden = false; }
@@ -148,15 +166,48 @@ function exportPng() {
   return url;
 }
 
+/* 只顯示同事自己填的內容；一律用 textContent，不當成 HTML */
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function showFilled(c) {
+  const box = $("filled"); box.replaceChildren();
+  const line = (title, max, self) => {
+    const r = el("div", "row"), a = el("span", "", title); if (max) a.append(" ", el("small", "", "滿分 " + max));
+    r.append(a, el("b", "", self ? "自評 " + self : "自評未填")); return r;
+  };
+  for (const i of c.items) {
+    const d = el("div", "item"); d.append(line(i.title, i.max, i.self));
+    if (i.example) d.append(el("p", "txt", i.example));
+    box.append(d);
+  }
+  if (c.total) { const d = el("div", "item"); d.append(line("自評小計", "100", c.total)); box.append(d); }
+  for (const [h, t] of [["自評：未來半年的目標與工作計畫", c.plan], ["對公司的建議", c.suggest]]) {
+    const d = el("div", "item"); d.append(el("h3", "", h), el("p", "txt", t || "（未填）")); box.append(d);
+  }
+}
+$("gate").onsubmit = async e => {
+  e.preventDefault();
+  const msg = $("gatemsg"), b = $("openit"); msg.textContent = "";
+  if (!$("emp").value.trim()) return msg.textContent = "請填員工編號。";
+  b.disabled = true; b.textContent = "讀取中…";
+  try {
+    const d = await api({ action: "view", t: token, emp: $("emp").value.trim() });
+    if (!d.ok) throw new Error(d.error);
+    ver = d.ver; $("statement").textContent = d.statement; showFilled(d.content);
+    $("gate").hidden = true; $("after").hidden = false; render(); $("filledhead").focus();
+  } catch (x) {
+    msg.textContent = (x instanceof TypeError || x instanceof SyntaxError) ? "讀不到資料，請檢查網路後再按一次。" : x.message;
+  }
+  b.disabled = false; b.textContent = "看填寫內容";
+};
+
 $("go").onclick = async () => {
   const msg = $("msg"), go = $("go"); msg.textContent = "";
   if (!$("agree").checked) return msg.textContent = "請先勾選確認已完成考核面談。";
-  if (!$("emp").value.trim()) return msg.textContent = "請填員工編號。";
   if (inkLength() < 60) return msg.textContent = "請在框內簽上全名。";
   go.disabled = true; go.textContent = "送出中…";
   try {
     const img = exportPng();
-    const d = await api({ action: "sign", t: token, emp: $("emp").value.trim(), agree: true, img });
+    const d = await api({ action: "sign", t: token, emp: $("emp").value.trim(), agree: true, ver, img });
     if (!d.ok) throw new Error(d.error);
     done(person.name, d.signedAt, d.already ? "" : img);
   } catch (e) {
@@ -174,9 +225,9 @@ $("go").onclick = async () => {
     person = d;
     $("title").textContent = d.period + "考核面談確認簽名";
     if (d.signedAt) return done(d.name, d.signedAt);
+    if (!d.ready) return fail(d.name + " 您好，您的填寫內容還沒放上來，請等主管通知後再打開。", "還沒開放簽名");
     $("name").textContent = d.name; $("dept").textContent = d.dept; $("job").textContent = d.job;
-    $("statement").textContent = d.statement;
-    show("form"); render();
+    show("form");
   } catch (e) { fail("讀不到資料，請檢查網路後重新整理。"); }
 })();
 </script>
